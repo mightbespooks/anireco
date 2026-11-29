@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session
 from database import *
 
 ANILIST_URL = "https://graphql.anilist.co"
-STAFF_ROLES = {
-    "director", "chief director", "assistant director", "art director", 
-    "series composition", "script", "original story", "original character design", "music"
+ENTITY_KEYS = {
+    "genres":  "genre",
+    "tags":    "tag",
+    "studios": "studio",
+    "staff":   "staff",
 }
 
 app = FastAPI()
@@ -41,8 +43,15 @@ async def import_user(username: str, db: Session = Depends(get_db)):
 
     genre_map = {genre.name: genre.genre_id for genre in db.query(Genre).all()}
     tag_map = {tag.name: tag.tag_id for tag in db.query(Tag).all()}
-    studio_map = {studio.anilist_id: studio.studio_id for studio in db.query(Studio).all()}
-    staff_map = {staff.anilist_id: staff.staff_id for staff in db.query(Staff).all()}
+    studio_map = {studio.name: studio.studio_id for studio in db.query(Studio).all()}
+    staff_map = {staff.name: staff.staff_id for staff in db.query(Staff).all()}
+    entity_maps = {
+        "genres": genre_map,    
+        "tags": tag_map,        
+        "studios": studio_map,  
+        "staff": staff_map     
+    }
+
     lists = data.get("MediaListCollection").get("lists")
     existing_map = {
         anime.anilist_id: anime 
@@ -156,7 +165,7 @@ async def import_user(username: str, db: Session = Depends(get_db)):
                     db = db,
                     model = Studio,
                     cache_map = studio_map,
-                    lookup_key = studio_anilist_id,
+                    lookup_key = studio_name,
                     create_attrs = {"anilist_id": studio_anilist_id, "name": studio_name},
                     id_field_name = "studio_id"
                 )
@@ -168,7 +177,7 @@ async def import_user(username: str, db: Session = Depends(get_db)):
 
             for staff_edge in media.get("staff", {}).get("edges", []):
                 role = staff_edge.get("role")
-                if role.lower() not in STAFF_ROLES:
+                if role.lower() not in calculations.STAFF_ROLES:
                     continue
 
                 staff_node = staff_edge.get("node", {})
@@ -186,7 +195,7 @@ async def import_user(username: str, db: Session = Depends(get_db)):
                     db = db,
                     model = Staff,
                     cache_map = staff_map,
-                    lookup_key = staff_anilist_id,
+                    lookup_key = full_name,
                     create_attrs = {"anilist_id": staff_anilist_id, "name": full_name},
                     id_field_name = "staff_id"
                 )
@@ -215,10 +224,64 @@ async def import_user(username: str, db: Session = Depends(get_db)):
                 "list_status": list_status, 
                 "score": user_score    
             })
+
+    rated_scores = [e["score"] for e in raw_anime if e.get("score", 0) > 0]
+    user_avg = sum(rated_scores) / len(rated_scores) if rated_scores else 5.5
+
+    affinities = {}
+    for category, entity_key in ENTITY_KEYS.items():
+        affinities[category] = calculations.affinity_score(
+            anime_list = raw_anime,
+            category = category,
+            user_avg = user_avg,
+            entity_key = entity_key,
+            entity_map = entity_maps[category]
+        )
+
+    for entry in affinities["genres"]:
+        db.merge(UserGenreAffinity(
+            user_id = current_user_id,
+            genre_id = entry["genre_id"],
+            mean = entry["affinity"]["mean"],
+            count = entry["affinity"]["count"],
+            multiplier = entry["affinity"]["multiplier"]
+        ))
+
+    for entry in affinities["tags"]:
+        db.merge(UserTagAffinity(
+            user_id = current_user_id,
+            tag_id = entry["tag_id"],
+            mean = entry["affinity"]["mean"],
+            count = entry["affinity"]["count"],
+            multiplier = entry["affinity"]["multiplier"]
+        ))
+
+    for entry in affinities["studios"]:
+        studio_id = entry.get("studio_id")
+        if studio_id:
+            db.merge(UserStudioAffinity(
+                user_id = current_user_id,
+                studio_id = entry["studio_id"],
+                mean = entry["affinity"]["mean"],
+                count = entry["affinity"]["count"],
+                multiplier = entry["affinity"]["multiplier"]
+            ))
+
+    for entry in affinities["staff"]:
+        staff_id = entry.get("staff_id")
+        if staff_id:
+            db.merge(UserStaffAffinity(
+                user_id = current_user_id,
+                staff_id = entry["staff_id"],
+                mean = entry["affinity"]["mean"],
+                count = entry["affinity"]["count"],
+                multiplier = entry["affinity"]["multiplier"]
+            ))
     
     db.commit()
 
     return {
         "message": f"User {username} has been imported successfully!",
-        "raw_anime": raw_anime
+        "raw_anime": raw_anime,
+        "affinities": affinities
     }

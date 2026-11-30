@@ -2,7 +2,7 @@ import sys
 from datetime import date
 from pathlib import Path
 from sqlalchemy import create_engine, JSON, ForeignKey
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, relationship
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATABASE_URL = f"sqlite:///{BASE_DIR / 'database.db'}"
@@ -61,6 +61,7 @@ class AnimeGenre(Base):
 
     genre_id: Mapped[int] = mapped_column(ForeignKey("genres.genre_id"), primary_key=True)
     anime_id: Mapped[int] = mapped_column(ForeignKey("anime.anime_id"), primary_key=True)
+    genre = relationship("Genre")
 
 class UserGenreAffinity(Base):
     __tablename__ = "user_genre_affinities"
@@ -83,6 +84,7 @@ class AnimeTag(Base):
     tag_id: Mapped[int] = mapped_column(ForeignKey("tags.tag_id"), primary_key=True)
     anime_id: Mapped[int] = mapped_column(ForeignKey("anime.anime_id"), primary_key=True)
     similarity: Mapped[int] = mapped_column()
+    tag = relationship("Tag")
 
 class UserTagAffinity(Base):
     __tablename__ = "user_tag_affinities"
@@ -105,6 +107,7 @@ class AnimeStudio(Base):
 
     studio_id: Mapped[int] = mapped_column(ForeignKey("studios.studio_id"), primary_key=True)
     anime_id: Mapped[int] = mapped_column(ForeignKey("anime.anime_id"), primary_key=True)
+    studio = relationship("Studio")
 
 class UserStudioAffinity(Base):
     __tablename__ = "user_studio_affinities"
@@ -128,6 +131,7 @@ class AnimeStaff(Base):
     anime_id: Mapped[int] = mapped_column(ForeignKey("anime.anime_id"), primary_key=True)
     staff_id: Mapped[int] = mapped_column(ForeignKey("staff.staff_id"), primary_key=True)
     role: Mapped[str] = mapped_column(primary_key=True)
+    staff = relationship("Staff")
 
 class UserStaffAffinity(Base):
     __tablename__ = "user_staff_affinities"

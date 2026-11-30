@@ -5,6 +5,7 @@ import functions.calculations as calculations
 from datetime import datetime
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from database import *
 
@@ -32,6 +33,10 @@ def get_or_create_entity(db, model, cache_map, lookup_key, create_attrs, id_fiel
         db.flush()
         cache_map[lookup_key] = getattr(entity, id_field_name)
     return cache_map[lookup_key]
+
+def get_affinities(db, model, user_id: int, id_attr: str):
+    rows = db.query(model).filter_by(user_id = user_id).all()
+    return { getattr(row, id_attr): row.multiplier for row in rows }
 
 @app.post("/api/import_user")
 async def import_user(username: str, db: Session = Depends(get_db)):
@@ -212,10 +217,29 @@ async def import_user(username: str, db: Session = Depends(get_db)):
                     continue
 
                 rec_anilist_id = media_rec.get("id")
+                rec_anime = existing_map.get(rec_anilist_id)
+                if not rec_anime:
+                    rec_fields = {
+                        "anilist_id": rec_anilist_id,
+                        "title": media_rec.get("title"),
+                        "format": media_rec.get("format"),
+                        "episodes": media_rec.get("episodes"),
+                        "status": media_rec.get("status"),
+                        "start_date": helpers.format_date(media_rec.get("startDate")),
+                        "end_date": helpers.format_date(media_rec.get("endDate")),
+                        "mean_score": media_rec.get("meanScore"),
+                        "popularity": media_rec.get("popularity"),
+                        "source": media_rec.get("source"),
+                        "cover": media_rec.get("coverImage", {}).get("large"),
+                    }
+                    rec_anime = Anime(**rec_fields)
+                    db.add(rec_anime)
+                    db.flush()
+                    existing_map[rec_anilist_id] = rec_anime
                 
                 db.merge(AnilistRecommendations(
                     anime_id = existing_anime.anime_id,
-                    recommended_anime_id = rec_anilist_id,
+                    recommended_anime_id = rec_anime.anime_id, 
                     rank = rank
                 ))
 
@@ -235,7 +259,7 @@ async def import_user(username: str, db: Session = Depends(get_db)):
             category = category,
             user_avg = user_avg,
             entity_key = entity_key,
-            entity_map = entity_maps[category]
+            entity_map = entity_maps[category],
         )
 
     for entry in affinities["genres"]:
@@ -280,8 +304,103 @@ async def import_user(username: str, db: Session = Depends(get_db)):
     
     db.commit()
 
+    return { "message": f"User {username} has been imported successfully!" }
+
+
+@app.get("/api/recommendations")
+async def recommendations(username: str, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == username).first()
+    if not user:
+        raise HTTPException(status_code = 404, detail = f'User {username} not found. Please try importing your list data.')
+
+    # raw affinities
+    raw_genres = db.query(UserGenreAffinity).filter_by(user_id = user.user_id).all()
+    raw_tags = db.query(UserTagAffinity).filter_by(user_id = user.user_id).all()
+    raw_studios = db.query(UserStudioAffinity).filter_by(user_id = user.user_id).all()
+    raw_staff = db.query(UserStaffAffinity).filter_by(user_id = user.user_id).all()
+
+    # map ids back to names
+    genre_names = {g.genre_id: g.name for g in db.query(Genre).all()}
+    tag_names = {t.tag_id: t.name for t in db.query(Tag).all()}
+    studio_names = {s.studio_id: s.name for s in db.query(Studio).all()}
+    staff_names = {st.staff_id: st.name for st in db.query(Staff).all()}
+
+    genre_affinities = {genre_names[a.genre_id]: a.multiplier for a in raw_genres if a.genre_id in genre_names}
+    tag_affinities = {tag_names[a.tag_id]: a.multiplier for a in raw_tags if a.tag_id in tag_names}
+    studio_affinities = {studio_names[a.studio_id]: a.multiplier for a in raw_studios if a.studio_id in studio_names}
+    staff_affinities = {staff_names[a.staff_id]: a.multiplier for a in raw_staff if a.staff_id in staff_names}
+
+    candidates = (
+        db.query(Anime)
+        .join(User_Anime, Anime.anime_id == User_Anime.anime_id)
+        .filter(
+            User_Anime.user_id == user.user_id,
+            User_Anime.list_status.in_(["PLANNING", "PAUSED"])
+        )
+        .all()
+    )
+
+    # find the max popularity within a user's list
+    user_list_anime_ids = db.query(User_Anime.anime_id).filter(User_Anime.user_id == user.user_id)
+    max_popularity = db.query(func.max(Anime.popularity)).filter(Anime.anime_id.in_(user_list_anime_ids)).scalar() or 1
+
+    scored_candidates = []
+    for anime in candidates:
+        # extract category fields
+        genres = [g_rel.genre.name for g_rel in db.query(AnimeGenre).join(Genre).filter(AnimeGenre.anime_id == anime.anime_id).all()]
+        tags = [
+            {"name": t_rel.tag.name, "similarity": t_rel.similarity} 
+            for t_rel in db.query(AnimeTag).join(Tag).filter(AnimeTag.anime_id == anime.anime_id).all()
+        ]
+        studios = [s_rel.studio.name for s_rel in db.query(AnimeStudio).join(Studio).filter(AnimeStudio.anime_id == anime.anime_id).all()]
+        all_staff_rels = db.query(AnimeStaff).join(Staff).filter(AnimeStaff.anime_id == anime.anime_id).all()
+        staff = [
+            st_rel.staff.name 
+            for st_rel in all_staff_rels 
+            if (st_rel.role or "").lower() in calculations.STAFF_ROLES
+        ]
+
+        # extract anilist recs
+        recs_query = (
+            db.query(AnilistRecommendations, User_Anime)
+            .outerjoin(User_Anime, (User_Anime.anime_id == AnilistRecommendations.recommended_anime_id) & (User_Anime.user_id == user.user_id))
+            .filter(AnilistRecommendations.anime_id == anime.anime_id)
+            .all()
+        )
+        anilist_recommendations = []
+        for rec, user_rec_status in recs_query:
+            anilist_recommendations.append({
+                "rank": rec.rank,
+                "score": user_rec_status.score if user_rec_status else None,
+                "status": user_rec_status.list_status if user_rec_status else None
+            })
+
+        result = calculations.calculate_desirability(
+            anime = {"mean_score": anime.mean_score, "popularity": anime.popularity},
+            max_popularity = max_popularity,
+            anilist_recommendations = anilist_recommendations,
+            genres = genres,
+            tags = tags,
+            studios = studios,
+            staff = staff, 
+            genre_affinities = genre_affinities,
+            tag_affinities = tag_affinities,
+            studio_affinities = studio_affinities,
+            staff_affinities = staff_affinities 
+        )
+
+        scored_candidates.append({
+            "anime_id": anime.anilist_id,
+            "title": anime.title.get("romaji") or anime.title.get("english") or "Unknown Title",
+            "cover": anime.cover,
+            "mean_score": anime.mean_score,
+            "popularity": anime.popularity,
+            "algorithm_score": result
+        })
+
+    scored_candidates.sort(key=lambda x: x["algorithm_score"]["total_score"], reverse=True)
+    
     return {
-        "message": f"User {username} has been imported successfully!",
-        "raw_anime": raw_anime,
-        "affinities": affinities
+        "count": len(scored_candidates),
+        "recommendations": scored_candidates
     }

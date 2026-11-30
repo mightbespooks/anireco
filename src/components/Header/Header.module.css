@@ -1,0 +1,21 @@
+.nav {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 16px;
+  align-items: center;
+  background: linear-gradient(90deg, rgb(57, 110, 179) 0%, rgb(42, 67, 225) 100%);
+  min-height: 84px; 
+  box-sizing: border-box;
+}
+
+.nav-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: white;
+}
+
+.site-logo {
+  width: 64px;
+  height: 64px;
+}

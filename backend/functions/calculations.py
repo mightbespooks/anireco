@@ -1,8 +1,13 @@
 import math
 
-STAFF_ROLES = {
+# come back to this idea later, maybe assign weights?
+""" STAFF_ROLES = {
     "director", "chief director", "assistant director", "art director", 
     "series composition", "script", "original story", "original character design", "music"
+} """
+
+STAFF_ROLES = {
+    "director", "chief director", "assistant director"
 }
 
 def category_mean(anime_list, category):
@@ -186,3 +191,177 @@ def affinity_score(anime_list, category, user_avg, entity_key, low=0.5, high=1.5
         affinities.append(result)
 
     return affinities
+
+
+def recommendation_bonus(recommendations):
+    """
+    Awards bonus points based on the user's relationship with the AniList recommendations listed on its entry page.
+
+    args:
+        recommendations (list[dict]): list of dictionaries containing the user score and status of the anime, and recommendation rank.
+    
+    returns:
+        float: total bonus points, between -15.0 and 15.0.
+    """
+    if not recommendations: 
+        return 0.0
+
+    points = 0.0
+    rank_weights = { 1: 1.0, 2: 0.8, 3: 0.6, 4: 0.4, 5: 0.2 }
+    status_weights = { 
+        "COMPLETED": 1.0, 
+        "REPEATING": 0.8, 
+        "CURRENT": 0.5, 
+        "PAUSED": 0.2, 
+        "PLANNING": 0.0, 
+        "DROPPED": -1.0 
+    }
+
+    for rec in recommendations:
+        score, rank, status = rec["score"], rec["rank"], rec["status"]
+
+        rank_weight = rank_weights.get(rank, 0)
+        if rank_weight == 0:
+            continue
+
+        if score is not None and score > 0:
+            points += ((score - 5.5) * 0.8) * rank_weight
+        # if not scored, fall back on list status.
+        else:
+            points += (status_weights.get(status, 0.0)) * 3.0 * rank_weight
+
+    return max(-15.0, min(15.0, points))
+
+
+def calculate_category_affinity(items, affinities, use_similarity=False):
+    """
+    Calculates a combined affinity multiplier for a sepcific category based on an anime's items and user affinities.
+
+    args:
+        items (list): items associated with the anime.
+        affinities (dict): maps item names to user's affinity multiplier.
+        use_similarity (bool, opt.): used for tags to apply a small bonus based on AniList similarity score.
+
+    returns:
+        float: combined affinity multiplier.
+    """
+    if not items: 
+        return 1.0
+
+    weighted_affinities = []
+    for item in items:
+        if isinstance(item, str): 
+            name, similarity = item, 100
+        else:
+            name, similarity = item["name"], item.get("similarity") or 0
+
+        affinity = affinities.get(name, 1.0)
+
+        if use_similarity:
+            similarity_bonus = (similarity / 100) * 0.05
+            weighted_affinity = affinity + similarity_bonus
+        else:
+            weighted_affinity = affinity
+
+        weighted_affinities.append(weighted_affinity)
+    if not weighted_affinities:
+        return 1.0
+
+    weighted_affinities.sort(reverse = True)
+    best_match = weighted_affinities[0]
+    remaining = weighted_affinities[1:]
+    bonus = sum(remaining) / len(remaining) * 0.1 if remaining else 0
+    
+    return best_match + bonus
+
+
+def calculate_desirability(
+    anime,
+    max_popularity,
+    anilist_recommendations,
+    genres,
+    tags,
+    studios,
+    staff,
+    genre_affinities,
+    tag_affinities,
+    studio_affinities,
+    staff_affinities,
+    user_presets = None
+):
+    """
+    Calculates the final desirability score for an anime within a user's list.
+
+    args:
+        anime (dict): contains the mean score and popularity, used to calculate base score.
+        max_popularity (int): highest popularity score in a user's list, used to normalize popularity logarithm.
+        anilist_recommendations (list[dict]): recommendations related to this anime.
+        genres (list[str]): genres associated with this anime.
+        tags (list[str]): tags and their similarity in association with this anime.
+        studios (list[str]): main studios associated.
+        staff (list[str]): relevant staff members.
+        genre_affinities (dict): user's genre multipliers.
+        tag_affinities (dict): user's tag multipliers.
+        studio_affinities (dict): user's studio multipliers.
+        staff_affinities (dict): user's staff multipliers.
+        user_presets (dict, opt.): user-defined weight multipliers to tweak the algorithm.
+
+    returns:
+        dict: contains final score and points breakdown.
+    """
+    MAX_POINTS = {
+        "genres": 30.0,   
+        "tags": 20.0,    
+        "studios": 15.0,   
+        "staff": 15.0,  
+        "recs": 15.0,         
+    }
+    
+    # user defined weights, 1.0 if default is used.
+    if user_presets is None:
+        user_presets = {}
+
+    genre_weight = MAX_POINTS["genres"] * user_presets.get("genre_multiplier", 1.0)
+    tag_weight = MAX_POINTS["tags"] * user_presets.get("tag_multiplier", 1.0)
+    studio_weight = MAX_POINTS["studios"] * user_presets.get("studio_multiplier", 1.0)
+    staff_weight = MAX_POINTS["staff"] * user_presets.get("staff_multiplier", 1.0)
+    rec_weight = MAX_POINTS["recs"] * user_presets.get("rec_weight", 1.0)
+    base_score_weight = user_presets.get("base_score_weight", 1.0)
+
+    mean_score = anime.get("mean_score") or 0
+    popularity = anime.get("popularity") or 1
+    base_score = (
+        (0.8 * mean_score 
+        + 0.2 * (100 * math.sqrt(
+            math.log(popularity + 1) / math.log(max_popularity + 1)
+        ))) * base_score_weight
+    )
+
+    genre_multiplier = calculate_category_affinity(genres, genre_affinities)
+    tag_multiplier = calculate_category_affinity(tags, tag_affinities, True)
+    studio_multiplier = calculate_category_affinity(studios, studio_affinities)
+    staff_multiplier = calculate_category_affinity(staff, staff_affinities)
+
+    genre_points = (genre_multiplier - 1.0) * genre_weight
+    tag_points = (tag_multiplier - 1.0) * tag_weight
+    studio_points = (studio_multiplier - 1.0) * studio_weight
+    staff_points = (staff_multiplier - 1.0) * staff_weight
+    total_affinity_points = genre_points + tag_points + studio_points + staff_points
+
+    # AniList user-voted recommendation points
+    raw_rec_points = recommendation_bonus(anilist_recommendations)
+    recommendation_points = (raw_rec_points / 10.0) * rec_weight
+
+    total_score = base_score + total_affinity_points + recommendation_points
+
+    return {
+        "base_score": round(base_score, 2),
+        "total_score": round(total_score, 2),
+        "recommendation_points": round(recommendation_points, 2),
+        "points_breakdown": {
+            "genres": round(genre_points, 2),
+            "tags": round(tag_points, 2),
+            "studios": round(studio_points, 2),
+            "staff": round(staff_points, 2)
+        }
+    }

@@ -38,7 +38,7 @@ def get_affinities(db, model, user_id: int, id_attr: str):
     rows = db.query(model).filter_by(user_id = user_id).all()
     return { getattr(row, id_attr): row.multiplier for row in rows }
 
-@app.post("/api/import_user")
+@app.post("/api/import_user/{username}")
 async def import_user(username: str, db: Session = Depends(get_db)):
     response = requests.post(ANILIST_URL, json={
         "query": gql.IMPORT_USER,
@@ -307,7 +307,7 @@ async def import_user(username: str, db: Session = Depends(get_db)):
     return { "message": f"User {username} has been imported successfully!" }
 
 
-@app.get("/api/recommendations")
+@app.get("/api/recommendations/{username}")
 async def recommendations(username: str, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.username == username).first()
     if not user:
@@ -395,12 +395,22 @@ async def recommendations(username: str, db: Session = Depends(get_db)):
             "cover": anime.cover,
             "mean_score": anime.mean_score,
             "popularity": anime.popularity,
-            "algorithm_score": result
+            "algorithm_score": result,
+            "genres": genres,
+            "tags": tags
         })
 
     scored_candidates.sort(key=lambda x: x["algorithm_score"]["total_score"], reverse=True)
+    for i, a in enumerate(scored_candidates):
+        a["rank"] = i + 1
     
     return {
         "count": len(scored_candidates),
         "recommendations": scored_candidates
     }
+
+
+@app.get("/api/anime/{id}")
+async def recommendations(id: str, db: Session = Depends(get_db)):
+    anime = db.query(Anime).where(Anime.anime_id == id).first()
+    return { "anime": anime }

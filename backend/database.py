@@ -84,6 +84,7 @@ class AnimeTag(Base):
     tag_id: Mapped[int] = mapped_column(ForeignKey("tags.tag_id"), primary_key=True)
     anime_id: Mapped[int] = mapped_column(ForeignKey("anime.anime_id"), primary_key=True)
     similarity: Mapped[int] = mapped_column()
+    isMediaSpoiler: Mapped[int] = mapped_column()
     tag = relationship("Tag")
 
 class UserTagAffinity(Base):

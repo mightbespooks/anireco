@@ -25,6 +25,7 @@ query ($username: String) {
                     tags {
                         name
                         rank
+                        isMediaSpoiler
                     }
                     studios {
                         edges {

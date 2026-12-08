@@ -155,7 +155,8 @@ async def import_user(username: str, db: Session = Depends(get_db)):
                 db.merge(AnimeTag(
                     anime_id = existing_anime.anime_id,
                     tag_id = tag_id,
-                    similarity = tag.get("rank", 0)
+                    similarity = tag.get("rank", 0),
+                    isMediaSpoiler = tag.get("isMediaSpoiler", False)
                 ))
 
             for studio_edge in media.get("studios", {}).get("edges", []):
@@ -349,7 +350,7 @@ async def recommendations(username: str, db: Session = Depends(get_db)):
         # extract category fields
         genres = [g_rel.genre.name for g_rel in db.query(AnimeGenre).join(Genre).filter(AnimeGenre.anime_id == anime.anime_id).all()]
         tags = [
-            {"name": t_rel.tag.name, "similarity": t_rel.similarity} 
+            {"name": t_rel.tag.name, "similarity": t_rel.similarity, "isMediaSpoiler": t_rel.isMediaSpoiler} 
             for t_rel in db.query(AnimeTag).join(Tag).filter(AnimeTag.anime_id == anime.anime_id).all()
         ]
         studios = [s_rel.studio.name for s_rel in db.query(AnimeStudio).join(Studio).filter(AnimeStudio.anime_id == anime.anime_id).all()]

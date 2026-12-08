@@ -17,6 +17,7 @@ export interface AlgorithmScore {
 export interface AnimeTag {
   name: string;
   similarity: number;
+  isMediaSpoiler: boolean;
 }
 
 export interface AnimeRecommendation {

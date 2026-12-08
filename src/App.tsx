@@ -1,32 +1,19 @@
-import { useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route } from 'react-router';
+import Main from './components/Main';
+import Presets from './components/Presets/Presets';
 import Header from '@/components/Header/Header';
-import AnimeCard from '@/components/AnimeCard/AnimeCard';
-import type { RecommendationsResponse } from "@/types/recommendations";
-import { apiGet } from '@/utils/apiGet';
 import './App.css'
 
 function App() {
-  const [recommendations, setRecommendations] = useState<RecommendationsResponse | null>(null);
-  useEffect(() => {
-    apiGet<RecommendationsResponse>(`/api/recommendations/mightbespooks`)
-      .then((data) => setRecommendations(data))
-      .catch((err) => console.error(err));
-  }, []);
-
   return (
     <div>
-      <Header />
-      {recommendations ?
-        <div>
-          {recommendations["recommendations"].map((item, i) => {
-            return (
-              <AnimeCard anime={item} recsLength={recommendations.recommendations.length}/>
-            )
-          })}
-        </div>
-      : (
-       <p>Loading!</p> 
-      )}
+      <BrowserRouter>
+        <Header />
+        <Routes>
+            <Route path="/" element={<Main />} />
+            <Route path="/presets" element={<Presets />} />
+        </Routes>
+      </BrowserRouter>
     </div>
   )
 }

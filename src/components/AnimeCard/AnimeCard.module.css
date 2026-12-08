@@ -12,7 +12,8 @@
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
     max-width: 1000px;
     margin: 12px auto;
-    min-height: 220px; 
+    min-height: 200px; 
+    max-height: 300px;
     animation: fadeIn 0.35s ease-out both;
 }
 
@@ -27,9 +28,8 @@
 .card-content {
     display: flex;
     flex-direction: column;
-    padding: 14px 16px;
+    padding: 12px 14px;
     flex: 1;
-    min-width: 0;
 }
 
 .card-header {
@@ -42,7 +42,7 @@
     display: flex;
     align-items: baseline;
     gap: 6px;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
 .rank-badge {
@@ -84,9 +84,9 @@
 .attributes-container {
     display: flex;
     flex-wrap: wrap;      
-    gap: 6px;
+    gap: 5px;
     width: 100%;
-    margin-bottom: 12px;  
+    margin-bottom: 8px;  
 }
 
 .chip {
@@ -138,4 +138,18 @@
     font-size: 0.9rem;
     font-weight: 600;
     color: #334155;
+}
+
+.spoiler {
+  cursor: pointer;
+}
+
+.spoiler span {
+  display: inline-block;
+  filter: blur(4px);
+  transition: filter 0.3s ease;
+}
+
+.spoiler:hover span {
+  filter: blur(0);
 }

@@ -58,10 +58,12 @@ function AnimeCard({anime, recsLength}: AnimeCardProps) {
                     ))}
 
                     {tags.map((t, i) => (
-                        <span 
-                            key={`${t}-${i}`} 
-                            className={`${styles['chip']} ${styles['tag-chip']}`}
-                        >{t.name}</span>
+                        <span
+                            key={`${t.name}-${i}`}
+                            className={`${styles['chip']} ${styles['tag-chip']} ${t.isMediaSpoiler ? styles['spoiler'] : ''}`}
+                        >
+                            <span>{t.name}</span>
+                        </span>
                     ))}
                 </div>
 

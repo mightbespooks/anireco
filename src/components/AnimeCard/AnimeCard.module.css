@@ -164,7 +164,7 @@
 }
 
 .skeleton {
-    background-color: #2a2d35;
+    background-color: #73767e;
     animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     border-radius: 6px;
 }

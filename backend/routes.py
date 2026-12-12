@@ -1,9 +1,9 @@
 import requests
 import queries as gql
-import functions.helpers as helpers
-import functions.calculations as calculations
+import recommendations.helpers as helpers
+import recommendations.calculations as calculations
 from datetime import datetime
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Body, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -37,6 +37,27 @@ def get_or_create_entity(db, model, cache_map, lookup_key, create_attrs, id_fiel
 def get_affinities(db, model, user_id: int, id_attr: str):
     rows = db.query(model).filter_by(user_id = user_id).all()
     return { getattr(row, id_attr): row.multiplier for row in rows }
+
+def prepare_modifiers(active_modifiers, candidates):
+    modifier_data = {}
+
+    # q1 popularity
+    if "hidden_gems" in active_modifiers:
+        popularities = [
+            anime.popularity
+            for anime in candidates
+            if anime.popularity is not None
+        ]
+        q1_popularity = None
+        if popularities:
+            popularities.sort()
+            q1_popularity = popularities[max(0, (len(popularities) - 1) // 4)]
+
+        modifier_data["hidden_gems"] = {
+            "q1_popularity": q1_popularity,
+        }
+
+    return modifier_data
 
 @app.post("/api/import_user/{username}")
 async def import_user(username: str, db: Session = Depends(get_db)):
@@ -307,9 +328,12 @@ async def import_user(username: str, db: Session = Depends(get_db)):
 
     return { "message": f"User {username} has been imported successfully!" }
 
-
-@app.get("/api/recommendations/{username}")
-async def recommendations(username: str, db: Session = Depends(get_db)):
+@app.post("/api/recommendations/{username}")
+async def recommendations(
+    username: str, 
+    user_presets: dict[str, Any] | None = Body(default=None), 
+    db: Session = Depends(get_db)
+):
     user = db.query(User).filter(User.username == username).first()
     if not user:
         raise HTTPException(status_code = 404, detail = f'User {username} not found. Please try importing your list data.')
@@ -325,7 +349,6 @@ async def recommendations(username: str, db: Session = Depends(get_db)):
     tag_names = {t.tag_id: t.name for t in db.query(Tag).all()}
     studio_names = {s.studio_id: s.name for s in db.query(Studio).all()}
     staff_names = {st.staff_id: st.name for st in db.query(Staff).all()}
-
     genre_affinities = {genre_names[a.genre_id]: a.multiplier for a in raw_genres if a.genre_id in genre_names}
     tag_affinities = {tag_names[a.tag_id]: a.multiplier for a in raw_tags if a.tag_id in tag_names}
     studio_affinities = {studio_names[a.studio_id]: a.multiplier for a in raw_studios if a.studio_id in studio_names}
@@ -344,6 +367,10 @@ async def recommendations(username: str, db: Session = Depends(get_db)):
     # find the max popularity within a user's list
     user_list_anime_ids = db.query(User_Anime.anime_id).filter(User_Anime.user_id == user.user_id)
     max_popularity = db.query(func.max(Anime.popularity)).filter(Anime.anime_id.in_(user_list_anime_ids)).scalar() or 1
+
+    # fetch any fields only relevant to selected user preset modifiers.
+    active_modifiers = (user_presets or {}).get("modifiers") or []
+    modifier_fields = prepare_modifiers(active_modifiers, candidates) if active_modifiers else {}
 
     scored_candidates = []
     for anime in candidates:
@@ -387,7 +414,9 @@ async def recommendations(username: str, db: Session = Depends(get_db)):
             genre_affinities = genre_affinities,
             tag_affinities = tag_affinities,
             studio_affinities = studio_affinities,
-            staff_affinities = staff_affinities 
+            staff_affinities = staff_affinities,
+            modifier_fields = modifier_fields,
+            user_presets = user_presets or {}
         )
 
         scored_candidates.append({

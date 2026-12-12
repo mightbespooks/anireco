@@ -1,4 +1,5 @@
 import math
+from recommendations.modifiers import MODIFIERS
 
 # come back to this idea later, maybe assign weights?
 """ STAFF_ROLES = {
@@ -287,7 +288,8 @@ def calculate_desirability(
     tag_affinities,
     studio_affinities,
     staff_affinities,
-    user_presets = None
+    modifier_fields,
+    user_presets
 ):
     """
     Calculates the final desirability score for an anime within a user's list.
@@ -304,7 +306,8 @@ def calculate_desirability(
         tag_affinities (dict): user's tag multipliers.
         studio_affinities (dict): user's studio multipliers.
         staff_affinities (dict): user's staff multipliers.
-        user_presets (dict, opt.): user-defined weight multipliers to tweak the algorithm.
+        modifier_fields ():
+        user_presets (): 
 
     returns:
         dict: contains final score and points breakdown.
@@ -314,19 +317,16 @@ def calculate_desirability(
         "tags": 20.0,    
         "studios": 15.0,   
         "staff": 15.0,  
-        "recs": 15.0,         
+        "anilist_recommendations": 15.0,         
     }
     
-    # user defined weights, 1.0 if default is used.
-    if user_presets is None:
-        user_presets = {}
-
-    genre_weight = MAX_POINTS["genres"] * user_presets.get("genre_multiplier", 1.0)
-    tag_weight = MAX_POINTS["tags"] * user_presets.get("tag_multiplier", 1.0)
-    studio_weight = MAX_POINTS["studios"] * user_presets.get("studio_multiplier", 1.0)
-    staff_weight = MAX_POINTS["staff"] * user_presets.get("staff_multiplier", 1.0)
-    rec_weight = MAX_POINTS["recs"] * user_presets.get("rec_weight", 1.0)
-    base_score_weight = user_presets.get("base_score_weight", 1.0)
+    multipliers = user_presets.get("multipliers") or {}
+    genre_weight = MAX_POINTS["genres"] * multipliers.get("genres", 1.0)
+    tag_weight = MAX_POINTS["tags"] * multipliers.get("tags", 1.0)
+    studio_weight = MAX_POINTS["studios"] * multipliers.get("studios", 1.0)
+    staff_weight = MAX_POINTS["staff"] * multipliers.get("staff", 1.0)
+    recommendation_weight = MAX_POINTS["anilist_recommendations"] * multipliers.get("anilist_recommendations", 1.0)
+    base_score_weight = multipliers.get("base_score", 1.0)
 
     mean_score = anime.get("mean_score") or 0
     popularity = anime.get("popularity") or 1
@@ -350,9 +350,33 @@ def calculate_desirability(
 
     # AniList user-voted recommendation points
     raw_rec_points = recommendation_bonus(anilist_recommendations)
-    recommendation_points = (raw_rec_points / 10.0) * rec_weight
+    recommendation_points = (raw_rec_points / 10.0) * recommendation_weight
 
-    total_score = base_score + total_affinity_points + recommendation_points
+    context = {
+        "anime": anime,
+        "max_popularity": max_popularity,
+        "anilist_recommendations": anilist_recommendations,
+        "genres": genres,
+        "tags": tags,
+        "studios": studios,
+        "staff": staff,
+        "genre_affinities": genre_affinities,
+        "tag_affinities": tag_affinities,
+        "studio_affinities": studio_affinities,
+        "staff_affinities": staff_affinities,
+        "user_presets": user_presets,
+        "base_score": base_score,
+        "total_affinity_points": total_affinity_points,
+        "recommendation_points": recommendation_points,
+        "modifier_fields": modifier_fields
+    }
+
+    modifier_points = 0.0
+    for m in (user_presets or {}).get("modifiers") or []:
+        modifier_fn = MODIFIERS.get(m)
+        modifier_points += modifier_fn(context)
+
+    total_score = base_score + total_affinity_points + recommendation_points + modifier_points
 
     return {
         "base_score": round(base_score, 2),

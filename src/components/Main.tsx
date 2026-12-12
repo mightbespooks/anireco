@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import AnimeCard from '@/components/AnimeCard/AnimeCard';
+import Skeleton from './AnimeCard/Skeleton';
 import type { RecommendationsResponse } from "@/types/recommendations";
 import { apiGet } from '@/utils/apiGet';
 
@@ -26,7 +27,9 @@ function Main() {
                 })}
             </div>
             : (
-                <p>Loading!</p> 
+                Array.from({ length: 4 }).map((_, index) => (
+                    <Skeleton key={index} />
+                ))
             )}
         </div>
     )

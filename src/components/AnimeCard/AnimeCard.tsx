@@ -31,7 +31,7 @@ function AnimeCard({anime, recsLength}: AnimeCardProps) {
                 <img 
                     className={styles['card-poster']}
                     src={anime.cover} 
-                    alt={anime.title} 
+                    alt={anime.title.romaji || anime.title.english}
                     title={`View ${anime.title} on AniList`} 
                     onClick={() => openAniListPage(anime.anime_id)}
                 />
@@ -47,7 +47,16 @@ function AnimeCard({anime, recsLength}: AnimeCardProps) {
                     <span className={styles['points-badge']}>{anime.algorithm_score.total_score} pts</span>
                 </div>
 
-                <h3 className={styles['anime-title']}>{anime.title}</h3>
+                {anime.title.romaji && anime.title.english && anime.title.romaji !== anime.title.english ? (
+                    <h3 className={`${styles['anime-title']} ${styles['flip-container']}`}>
+                        <span className={styles.word}>{anime.title.romaji}</span>
+                        <span className={`${styles.word} ${styles['title-b']}`}>{anime.title.english}</span>
+                    </h3>
+                ) : (
+                    <h3 className={styles['anime-title']}>
+                        {anime.title.romaji || anime.title.english}
+                    </h3>
+                )}
 
                 <div className={styles['attributes-container']}>
                     {genres.map((g, i) => (
@@ -76,6 +85,12 @@ function AnimeCard({anime, recsLength}: AnimeCardProps) {
                         <div className={styles['stat-item']}>
                             <span className={styles['stat-label']}>Popularity</span>
                             <span className={styles['stat-value']}>{(anime.popularity).toLocaleString()}</span>
+                        </div>
+                        <div className={styles['stat-item']}>
+                            <span className={styles['stat-label']}>
+                                Studio{anime.studios.length > 1 ? "s" : ""}
+                            </span>
+                            <span className={styles['stat-value']}>{anime.studios.join(", ")}</span>
                         </div>
                     </div>
                 </div>

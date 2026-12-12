@@ -392,13 +392,14 @@ async def recommendations(username: str, db: Session = Depends(get_db)):
 
         scored_candidates.append({
             "anime_id": anime.anilist_id,
-            "title": anime.title.get("romaji") or anime.title.get("english") or "Unknown Title",
+            "title": anime.title,
             "cover": anime.cover,
             "mean_score": anime.mean_score,
             "popularity": anime.popularity,
             "algorithm_score": result,
             "genres": genres,
-            "tags": tags
+            "tags": tags,
+            "studios": studios
         })
 
     scored_candidates.sort(key=lambda x: x["algorithm_score"]["total_score"], reverse=True)

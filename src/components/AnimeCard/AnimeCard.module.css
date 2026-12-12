@@ -3,6 +3,15 @@
   to { opacity: 1; }
 }
 
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.45;
+    }
+}
+
 .anime-card {
     display: flex;
     background-color: #ffffff;
@@ -14,7 +23,7 @@
     margin: 12px auto;
     min-height: 200px; 
     max-height: 300px;
-    animation: fadeIn 0.35s ease-out both;
+    animation: fadeIn 0.5s ease-out both;
 }
 
 .card-poster {
@@ -152,4 +161,77 @@
 
 .spoiler:hover span {
   filter: blur(0);
+}
+
+.skeleton {
+    background-color: #2a2d35;
+    animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    border-radius: 6px;
+}
+
+.skeleton-badge {
+    width: 65px;
+    height: 22px;
+    margin-bottom: 4px;
+}
+
+.skeleton-points {
+    width: 55px;
+    height: 20px;
+}
+
+.skeleton-title {
+    width: 55%;
+    height: 22px;
+    margin: 4px 0 12px 0;
+}
+
+.skeleton-chip {
+    flex-shrink: 0;
+    width: 68px;
+    height: 22px;
+    border-radius: 360px;
+}
+
+.skeleton-stat {
+    flex-shrink: 0;
+    width: 52px;
+    height: 30px;
+}
+
+.skeleton-btn {
+    flex-shrink: 0;
+    width: 84px;
+    height: 32px;
+    border-radius: 8px;
+}
+
+.skeleton-cover {
+    width: 230px;
+    height: 300px;
+    flex-shrink: 0;
+    background-color: #f8fafc;
+}
+
+.flip-container {
+    position: relative;
+    display: grid;
+}
+
+.word {
+    grid-area: 1 / 1;
+    transition: opacity 0.3s ease;
+}
+
+.title-b {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.flip-container:hover .word:not(.title-b) {
+    opacity: 0;
+}
+
+.flip-container:hover .title-b {
+    opacity: 1;
 }

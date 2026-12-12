@@ -20,15 +20,22 @@ export interface AnimeTag {
   isMediaSpoiler: boolean;
 }
 
+export interface AnimeTitle {
+  english?: string;
+  romaji?: string;
+  native?: string;
+}
+
 export interface AnimeRecommendation {
   anime_id: number;
-  title: string;
+  title: AnimeTitle;
   cover: string;
   mean_score: number;
   popularity: number;
   rank: number;
   genres: string[];
   tags: AnimeTag[];
+  studios: string[];
   algorithm_score: AlgorithmScore;
 }
 

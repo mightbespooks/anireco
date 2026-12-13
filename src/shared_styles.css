@@ -9,3 +9,17 @@ form {
   flex-direction: column;
   box-sizing: border-box;
 }
+
+.chip {
+  font-size: 0.75rem;
+  padding: 3px 10px;
+  border-radius: 360px;
+  font-weight: 600;
+  flex-shrink: 0; 
+  white-space: nowrap;
+}
+
+.blue-chip {
+  background-color: #e0f2fe;
+  color: #0284c7;
+}

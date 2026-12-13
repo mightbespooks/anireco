@@ -32,7 +32,7 @@ function AnimeCard({anime, recsLength}: AnimeCardProps) {
                     className={styles['card-poster']}
                     src={anime.cover} 
                     alt={anime.title.romaji || anime.title.english}
-                    title={`View ${anime.title} on AniList`} 
+                    title={`View ${anime.title.romaji || anime.title.english} on AniList`} 
                     onClick={() => openAniListPage(anime.anime_id)}
                 />
             </div>
@@ -62,14 +62,14 @@ function AnimeCard({anime, recsLength}: AnimeCardProps) {
                     {genres.map((g, i) => (
                         <span 
                             key={`${g}-${i}`} 
-                            className={`${styles['chip']} ${styles['genre-chip']}`}
+                            className={`chip blue-chip`}
                         >{g}</span>
                     ))}
 
                     {tags.map((t, i) => (
                         <span
                             key={`${t.name}-${i}`}
-                            className={`${styles['chip']} ${styles['tag-chip']} ${t.isMediaSpoiler ? styles['spoiler'] : ''}`}
+                            className={`chip ${styles['tag-chip']} ${t.isMediaSpoiler ? styles['spoiler'] : ''}`}
                         >
                             <span>{t.name}</span>
                         </span>

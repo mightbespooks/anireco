@@ -371,6 +371,7 @@ async def recommendations(
     # fetch any fields only relevant to selected user preset modifiers.
     active_modifiers = (user_presets or {}).get("modifiers") or []
     modifier_fields = prepare_modifiers(active_modifiers, candidates) if active_modifiers else {}
+    include_episodes = bool({"short_and_sweet", "long_haul"} & set(active_modifiers))
 
     scored_candidates = []
     for anime in candidates:
@@ -403,8 +404,15 @@ async def recommendations(
                 "status": user_rec_status.list_status if user_rec_status else None
             })
 
+        anime_data = {
+            "mean_score": anime.mean_score,
+            "popularity": anime.popularity,
+            "anime_id": anime.anime_id,
+            **({"episodes": anime.episodes} if include_episodes else {}),
+        }
+
         result = calculations.calculate_desirability(
-            anime = {"mean_score": anime.mean_score, "popularity": anime.popularity},
+            anime = anime_data,
             max_popularity = max_popularity,
             anilist_recommendations = anilist_recommendations,
             genres = genres,
